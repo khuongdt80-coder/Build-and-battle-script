@@ -1,0 +1,119 @@
+local Players = game:GetService("Players")
+local LP = Players.LocalPlayer
+local RS = game:GetService("ReplicatedStorage")
+local CoreGui = game:GetService("CoreGui")
+
+local StampAsset = RS.Remotes.StampAsset
+local LPlate, ActiveParts
+local MSpikes = {}
+
+-- Tìm Plate của bạn
+for _, Plate in pairs(workspace.Plates:GetChildren()) do
+    if Plate.Owner.Value == LP then
+        LPlate = Plate.Plate
+        ActiveParts = Plate.ActiveParts
+        break
+    end
+end
+
+-- Theo dõi đầu gai
+ActiveParts.ChildAdded:Connect(function(Block)
+    if (Block.Name == "Spikes - Moving") then
+        local MSpike = Block:WaitForChild("Spike_Retracting"):WaitForChild("Spikes")
+        table.insert(MSpikes, MSpike)
+    end
+end)
+
+-- Hàm treo người (Cải tiến chống Die)
+local function executeHang(targetPlayer)
+    task.spawn(function()
+        local char = targetPlayer.Character or targetPlayer.CharacterAdded:Wait()
+        local hrp = char:WaitForChild("HumanoidRootPart", 10)
+        
+        if hrp then
+            -- BƯỚC 1: Freeze lơ lửng (Để reset mọi vận tốc và tránh kẹt sàn)
+            -- Đây là chìa khóa để ko bị Die ngay khi hồi sinh
+            pcall(function()
+                StampAsset:InvokeServer(
+                    56447956, 
+                    LPlate.CFrame * CFrame.new(0, 15, 0), -- Nhấc lên cao 15 đơn vị
+                    "{3ee17b14-c66d-4cdd-8500-3782d1dceab5}", 
+                    {hrp}, 
+                    0
+                )
+            end)
+
+            task.wait(1.2) -- Đợi lâu một chút để nhân vật load hẳn hoi
+
+            -- BƯỚC 2: Tạo gai mới tại Plate
+            local spawnCF = LPlate.CFrame * CFrame.new(0, -11.5, 0)
+            pcall(function()
+                StampAsset:InvokeServer(41324904, spawnCF, "{fca81e11-1ead-4817-afde-4dc29e72ea1b}", {LPlate}, 0)
+            end)
+
+            task.wait(0.3)
+
+            -- BƯỚC 3: Weld vào đầu gai
+            if #MSpikes > 0 then
+                local head = MSpikes[#MSpikes]
+                pcall(function()
+                    StampAsset:InvokeServer(
+                        56451715, 
+                        LPlate.CFrame + Vector3.new(0, 215, 0), 
+                        "{3ae31e60-5cd0-4d80-96b6-a1dd894ece8a}", 
+                        {hrp, head}, 
+                        0
+                    )
+                end)
+            end
+        end
+    end)
+end
+
+-- UI Quản lý
+if CoreGui:FindFirstChild("EternalV12") then CoreGui.EternalV12:Destroy() end
+local Screen = Instance.new("ScreenGui", CoreGui)
+Screen.Name = "EternalV12"
+
+local Main = Instance.new("Frame", Screen)
+Main.Size = UDim2.new(0, 160, 0, 80)
+Main.Position = UDim2.new(0.5, -80, 0.5, -40)
+Main.BackgroundColor3 = Color3.fromRGB(0, 0, 0)
+Instance.new("UICorner", Main)
+Main.Draggable = true
+Main.Active = true
+
+local btn = Instance.new("TextButton", Main)
+btn.Size = UDim2.new(0.9, 0, 0, 40)
+btn.Position = UDim2.new(0.05, 0, 0.25, 0)
+btn.Text = "ETERNAL: OFF"
+btn.BackgroundColor3 = Color3.fromRGB(150, 0, 0)
+btn.TextColor3 = Color3.new(1, 1, 1)
+btn.Font = Enum.Font.SourceSansBold
+
+local isEternal = false
+
+-- Lắng nghe sự kiện CharacterAdded
+local function monitorPlayer(p)
+    if p == LP then return end
+    p.CharacterAdded:Connect(function()
+        if isEternal then
+            executeHang(p)
+        end
+    end)
+end
+
+for _, p in pairs(Players:GetPlayers()) do monitorPlayer(p) end
+Players.PlayerAdded:Connect(monitorPlayer)
+
+btn.MouseButton1Click:Connect(function()
+    isEternal = not isEternal
+    btn.Text = isEternal and "ETERNAL: ON" or "ETERNAL: OFF"
+    btn.BackgroundColor3 = isEternal and Color3.fromRGB(0, 150, 0) or Color3.fromRGB(150, 0, 0)
+    
+    if isEternal then
+        for _, p in pairs(Players:GetPlayers()) do
+            if p ~= LP then executeHang(p) end
+        end
+    end
+end)
