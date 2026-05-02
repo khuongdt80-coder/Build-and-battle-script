@@ -1,0 +1,155 @@
+--//Services\\--
+local ReplicatedStorage = game:GetService("ReplicatedStorage")
+local Workspace = game:GetService("Workspace")
+local Players = game:GetService("Players")
+local LPlayer = Players.LocalPlayer
+local CoreGui = game:GetService("CoreGui")
+
+--//Variables\\--
+local Remotes = ReplicatedStorage:WaitForChild("Remotes")
+local StampAsset = Remotes:WaitForChild("StampAsset")
+local ActiveParts, LPlate
+local loopVoidActive = false -- Biến trạng thái cho Loop Void
+
+--//Quản lý sàn đấu//--
+local function UpdateBase()
+    for _, PlateFolder in pairs(Workspace.Plates:GetChildren()) do
+        if PlateFolder:FindFirstChild("Owner") and PlateFolder.Owner.Value == LPlayer then
+            LPlate = PlateFolder:FindFirstChild("Plate")
+            ActiveParts = PlateFolder:FindFirstChild("ActiveParts")
+            break
+        end
+    end
+end
+UpdateBase()
+
+--//Hệ thống nạp kho (Generate Assets)//--
+local function GenerateAssets()
+    UpdateBase()
+    if not LPlate then return end
+    for i = 1, 15 do
+        StampAsset:InvokeServer(41324904, LPlate.CFrame * CFrame.new(0, -50, 0), "{fca81e11-1ead-4817-afde-4dc29e72ea1b}", {LPlate}, 0)
+    end
+    for i = 1, 15 do
+        StampAsset:InvokeServer(56447956, LPlate.CFrame * CFrame.new(0, 200, 0), "{451f8609-d0fa-4f32-b4d7-cdf8bbfa058d}", {LPlate}, 0)
+    end
+end
+
+--//VÒNG LẶP KIỂM TRA VÀ TỰ NẠP LẠI//--
+task.spawn(function()
+    while task.wait(2) do
+        UpdateBase()
+        if not ActiveParts or #ActiveParts:GetChildren() < 5 then
+            GenerateAssets()
+        end
+    end
+end)
+
+local function GetReadyPart(isKill)
+    if not ActiveParts then return nil end
+    for _, v in pairs(ActiveParts:GetChildren()) do
+        local y = v.PrimaryPart and LPlate.CFrame:PointToObjectSpace(v.PrimaryPart.Position).Y or 0
+        if isKill and v.Name == "Spikes - Moving" and y < -40 then
+            return v:FindFirstChild("Spike_Retracting") and v.Spike_Retracting:FindFirstChild("Spikes")
+        elseif not isKill and not v.Name:find("Spike") and y > 150 then
+            return v:FindFirstChildWhichIsA("BasePart", true) or v.PrimaryPart
+        end
+    end
+    return nil
+end
+
+local Module = {}
+
+function Module.KillSpike(TargetPlayer)
+    local char = TargetPlayer.Character
+    local hrp = char and char:FindFirstChild("HumanoidRootPart")
+    local spike = GetReadyPart(true)
+    if hrp and spike then
+        task.spawn(function()
+            StampAsset:InvokeServer(41324885, LPlate.CFrame, "{99ab22df-ca29-4143-a2fd-0a1b79db78c2}", {hrp}, 0)
+            task.wait(0.05)
+            for i = 1, 100 do
+                if not char or not char:FindFirstChild("Humanoid") or char.Humanoid.Health <= 0 then break end
+                StampAsset:InvokeServer(56451715, LPlate.CFrame, "{3ae31e60-5cd0-4d80-96b6-a1dd894ece8a}", {hrp, spike}, 0)
+                task.wait(0.01)
+            end
+        end)
+    end
+end
+
+function Module.Hang(TargetPlayer)
+    local hrp = TargetPlayer.Character and TargetPlayer.Character:FindFirstChild("HumanoidRootPart")
+    local anchor = GetReadyPart(false)
+    if hrp and anchor then
+        task.spawn(function()
+            StampAsset:InvokeServer(41324885, LPlate.CFrame, "{99ab22df-ca29-4143-a2fd-0a1b79db78c2}", {hrp}, 0)
+            task.wait(0.1)
+            StampAsset:InvokeServer(56451715, LPlate.CFrame, "{3ae31e60-5cd0-4d80-96b6-a1dd894ece8a}", {hrp, anchor}, 0)
+        end)
+    end
+end
+
+--// VOID GỐC (9e9) //--
+function Module.Void(TargetPlayer)
+    local hrp = TargetPlayer.Character and TargetPlayer.Character:FindFirstChild("HumanoidRootPart")
+    if hrp and LPlate then
+        local void = 9e9
+        StampAsset:InvokeServer(41324885, LPlate.CFrame - Vector3.new(0, void, 0), "{99ab22df-ca29-4143-a2fd-0a1b79db78c2}", {hrp}, 0)
+    end
+end
+
+--// UI V54 //--
+if CoreGui:FindFirstChild("ChaosV54") then CoreGui.ChaosV54:Destroy() end
+local SG = Instance.new("ScreenGui", CoreGui); SG.Name = "ChaosV54"
+local Main = Instance.new("Frame", SG)
+Main.Size = UDim2.new(0, 200, 0, 310); Main.Position = UDim2.new(0.1, 0, 0.4, 0); Main.BackgroundColor3 = Color3.fromRGB(0, 20, 20)
+Main.Active = true; Main.Draggable = true
+Instance.new("UICorner", Main)
+
+local Inp = Instance.new("TextBox", Main)
+Inp.Size = UDim2.new(0.9, 0, 0, 35); Inp.Position = UDim2.new(0.05, 0, 0.05, 0); Inp.PlaceholderText = "Tên/all"; Inp.Text = ""
+
+local function btn(txt, pos, clr, f)
+    local b = Instance.new("TextButton", Main)
+    b.Size = UDim2.new(0.9, 0, 0, 42); b.Position = pos; b.Text = txt; b.BackgroundColor3 = clr; b.TextColor3 = Color3.new(1,1,1)
+    b.MouseButton1Click:Connect(function()
+        local t = Inp.Text:lower()
+        for _, p in pairs(Players:GetPlayers()) do
+            if p ~= LPlayer and (t == "all" or p.Name:lower():find(t)) then f(p) end
+        end
+    end)
+    return b
+end
+
+-- Các nút chức năng cũ
+btn("KILL (Pull to -50)", UDim2.new(0.05, 0, 0.2, 0), Color3.fromRGB(150, 0, 0), Module.KillSpike)
+btn("HANG (Pull to 200)", UDim2.new(0.05, 0, 0.36, 0), Color3.fromRGB(0, 100, 200), Module.Hang)
+btn("VOID (9e9)", UDim2.new(0.05, 0, 0.52, 0), Color3.fromRGB(40, 40, 40), Module.Void)
+
+--// THÊM: LOOP VOID ON/OFF //--
+local LoopBtn = btn("LOOP VOID: OFF", UDim2.new(0.05, 0, 0.75, 0), Color3.fromRGB(60, 60, 60), function() end)
+
+LoopBtn.MouseButton1Click:Connect(function()
+    loopVoidActive = not loopVoidActive
+    if loopVoidActive then
+        LoopBtn.Text = "LOOP VOID: ON"
+        LoopBtn.BackgroundColor3 = Color3.fromRGB(0, 150, 100) -- Màu xanh đặc trưng
+        
+        task.spawn(function()
+            while loopVoidActive do
+                local t = Inp.Text:lower()
+                if t ~= "" then
+                    for _, p in pairs(Players:GetPlayers()) do
+                        if p ~= LPlayer and (t == "all" or p.Name:lower():find(t)) then
+                            Module.Void(p) -- Chạy đúng logic void 9e9 của mày
+                        end
+                    end
+                end
+                task.wait(0.2) -- Tốc độ lặp
+            end
+        end)
+    else
+        LoopBtn.Text = "LOOP VOID: OFF"
+        LoopBtn.BackgroundColor3 = Color3.fromRGB(60, 60, 60)
+    end
+end)
